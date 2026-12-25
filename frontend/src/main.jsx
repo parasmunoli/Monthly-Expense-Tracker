@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 const COLORS = ["#72e0b0", "#9c8cff", "#f7b267", "#63b3ed", "#f08080", "#f2d16b"];
 const today = () => {
@@ -175,7 +174,7 @@ function App() {
   }, [tab]);
 
   async function call(path, method = "GET", body) {
-    const response = await fetch(`${API}/api/${path}`, {
+    const response = await fetch(`/api/${path}`, {
       method,
       headers: { "x-key": key, "content-type": "application/json" },
       body: body && JSON.stringify(body)
