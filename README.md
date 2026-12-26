@@ -150,6 +150,9 @@ Import the same repository into Netlify. The included root `netlify.toml` config
 Create a second Netlify site from the same repository for the habit tracker. Set its base directory and configuration file to `frontend/daily-habit-tracker` and `frontend/daily-habit-tracker/netlify.toml`; its build command is `npm run build` and publish directory is `dist`.
 
 Set `VITE_API_URL` to the Render service URL on both sites, then deploy.
+The expense site proxies its app-specific API routes through
+`frontend/expense-tracker/netlify/functions/expense-api.mts`; the habit tracker
+uses `VITE_API_URL` directly.
 
 After both Netlify sites are deployed, set `ORIGINS` on Render to their comma-separated site URLs with no trailing slash. Redeploy or restart the API if required.
 
