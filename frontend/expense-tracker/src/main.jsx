@@ -15,6 +15,59 @@ const sum = entries => entries.reduce((total, entry) => total + Number(entry.amo
 const newEntry = () => ({ date: today(), type: "expense", category: "", mode: "", amount: "", note: "", need: "Need" });
 const prettyDate = value => value ? new Date(`${value}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
 
+function SkeletonBlock({ className = "" }) {
+  return <span className={`expense-skeleton-block ${className}`} aria-hidden="true" />;
+}
+
+function ExpenseDashboardSkeleton() {
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <div className="brand" aria-hidden="true"><div className="brand-mark">M</div><div><strong>My Money</strong><span>PERSONAL FINANCE</span></div></div>
+      <p className="nav-caption">WORKSPACE</p>
+      <div className="side-nav">
+        {[0, 1, 2].map(item => <div className="nav-item skeleton-nav-item" key={item}>
+          <SkeletonBlock className="skeleton-nav-number" />
+          <SkeletonBlock className="skeleton-nav-label" />
+        </div>)}
+      </div>
+      <div className="sidebar-bottom"><SkeletonBlock className="skeleton-status-dot" /><SkeletonBlock className="skeleton-sidebar-note" /></div>
+    </aside>
+    <main className="main-content">
+      <header className="topbar">
+        <div className="mobile-brand"><div className="brand-mark">M</div><strong>My Money</strong></div>
+        <div className="topbar-controls">
+          <div className="month-picker"><span>PERIOD</span><SkeletonBlock className="skeleton-period" /></div>
+          <SkeletonBlock className="skeleton-theme-toggle" />
+        </div>
+      </header>
+      <div className="page-content expense-loading-content" aria-label="Loading finance dashboard" aria-busy="true">
+        <div className="page-heading">
+          <div><SkeletonBlock className="skeleton-eyebrow" /><SkeletonBlock className="skeleton-page-title" /><SkeletonBlock className="skeleton-description" /></div>
+          <SkeletonBlock className="skeleton-action" />
+        </div>
+        <section className="summary-grid">
+          {[0, 1, 2].map(item => <article className="summary-card skeleton-summary-card" key={item}>
+            <SkeletonBlock className="skeleton-summary-label" />
+            <SkeletonBlock className="skeleton-summary-value" />
+            <SkeletonBlock className="skeleton-summary-foot" />
+          </article>)}
+        </section>
+        <section className="panel trend-panel skeleton-trend-panel">
+          <div className="panel-heading"><SkeletonBlock className="skeleton-panel-title" /><SkeletonBlock className="skeleton-legend" /></div>
+          <SkeletonBlock className="skeleton-trend-chart" />
+        </section>
+        <div className="analysis-grid">
+          {[0, 1].map(item => <section className="panel skeleton-analysis-panel" key={item}>
+            <SkeletonBlock className="skeleton-panel-title" />
+            <SkeletonBlock className="skeleton-analysis-content" />
+            <SkeletonBlock className="skeleton-analysis-foot" />
+          </section>)}
+        </div>
+      </div>
+    </main>
+  </div>;
+}
+
 function TrendChart({ data }) {
   const width = 680, height = 248, left = 58, right = 14, top = 16, bottom = 34;
   const plotWidth = width - left - right, plotHeight = height - top - bottom;
@@ -157,6 +210,7 @@ function MonthPicker({ value, onChange }) {
 function App() {
   const [key, setKey] = useState(() => localStorage.getItem("key") || "");
   const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem("key")));
   const [msg, setMsg] = useState("");
   const [tab, setTab] = useState("Overview");
   const [ym, setYm] = useState(today().slice(0, 7));
@@ -175,7 +229,7 @@ function App() {
   }, [tab]);
 
   async function call(path, method = "GET", body) {
-    const response = await fetch(`${API}/api/${path}`, {
+    const response = await fetch(`${API}/api/monthly-expense-tracker/${path}`, {
       method,
       headers: { "x-key": key, "content-type": "application/json" },
       body: body && JSON.stringify(body)
@@ -187,18 +241,33 @@ function App() {
     return response;
   }
 
-  async function load() {
-    const result = await call("data");
-    setData(await result.json());
-    localStorage.setItem("key", key);
-    setMsg("");
+  async function load(year = Number(ym.slice(0, 4)), showSkeleton = true) {
+    if (showSkeleton) setLoading(true);
+    try {
+      const result = await call(`data?year=${year}`);
+      setData(await result.json());
+      localStorage.setItem("key", key);
+      setMsg("");
+    } finally {
+      if (showSkeleton) setLoading(false);
+    }
+  }
+
+  function changeMonth(nextYm) {
+    const nextYear = Number(nextYm.slice(0, 4));
+    const selectedYear = Number(ym.slice(0, 4));
+    setYm(nextYm);
+    if (data && nextYear !== selectedYear) {
+      setMsg("Loading selected year…");
+      load(nextYear).catch(error => setMsg(error.message));
+    }
   }
 
   async function act(...args) {
     setMsg("Saving…");
     try {
       await call(...args);
-      await load();
+      await load(undefined, false);
       return true;
     } catch (error) {
       setMsg(error.message);
@@ -215,7 +284,7 @@ function App() {
     if (key) open();
   }, []);
 
-  if (!data) return <form className="login-card" onSubmit={event => { event.preventDefault(); open(); }}>
+  if (!data && !loading) return <form className="login-card" onSubmit={event => { event.preventDefault(); open(); }}>
     <div className="brand-mark">M</div>
     <p className="eyebrow">YOUR PERSONAL FINANCE SPACE</p>
     <h1>My Money</h1>
@@ -225,6 +294,8 @@ function App() {
     <button className="primary-button">Open dashboard</button>
     <p className="status-message" role="status">{msg}</p>
   </form>;
+
+  if (loading) return <ExpenseDashboardSkeleton />;
 
   const itemsOf = kind => data.items.filter(item => item.kind === kind);
   const [year, month] = ym.split("-").map(Number);
@@ -357,7 +428,7 @@ function App() {
       <header className="topbar">
         <div className="mobile-brand"><div className="brand-mark">M</div><strong>My Money</strong></div>
         <div className="topbar-controls">
-          <MonthPicker value={ym} onChange={setYm} />
+          <MonthPicker value={ym} onChange={changeMonth} />
           <button className="theme-toggle" onClick={() => setTheme(current => current === "dark" ? "light" : "dark")} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>
             <span aria-hidden="true">{theme === "dark" ? "☼" : "◐"}</span>{theme === "dark" ? "Light mode" : "Dark mode"}
           </button>

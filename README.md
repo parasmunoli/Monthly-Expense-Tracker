@@ -2,7 +2,7 @@
 
 A personal finance dashboard for tracking income and expenses, monthly budgets, payment modes, recurring costs, and spending trends.
 
-**Stack:** React + Vite on Netlify, FastAPI on Render, and PostgreSQL on Neon (SQLite is also supported for local development).
+**Stack:** Two independently deployable React + Vite frontends, one shared FastAPI backend on Render, and PostgreSQL on Neon (SQLite is also supported for local development).
 
 ## Features
 
@@ -18,13 +18,15 @@ A personal finance dashboard for tracking income and expenses, monthly budgets, 
 - Monthly and yearly Excel exports
 - Light and dark themes
 - Password-protected API access
+- A separate daily habit tracker with monthly check-ins and progress charts
 
 ## Project structure
 
 ```text
-backend/     FastAPI API and SQLite/PostgreSQL data access
-frontend/    React and Vite dashboard
-netlify.toml Netlify build configuration
+backend/                         Shared FastAPI API and SQLite/PostgreSQL data access
+frontend/expense-tracker/         Personal finance dashboard
+frontend/daily-habit-tracker/     Daily habit tracker
+netlify.toml                      Expense tracker Netlify build configuration
 ```
 
 ## Prerequisites
@@ -60,14 +62,28 @@ The API is available at `http://localhost:8000`. Interactive API documentation i
 In a second terminal, start the frontend:
 
 ```powershell
-cd frontend
+cd frontend\expense-tracker
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` and enter the password configured as `APP_KEY`.
+Open the Vite URL and enter the password configured as `APP_KEY`. To run the habit tracker instead, use a separate terminal:
 
-To connect the frontend to a different API URL, set `VITE_API_URL` before starting Vite:
+```powershell
+cd frontend\daily-habit-tracker
+npm install
+npm run dev
+```
+
+Each frontend uses the same backend password and can run or deploy independently.
+
+For local habit-tracker development, configure `frontend/daily-habit-tracker/.env`:
+
+```env
+VITE_API_URL=http://localhost:8000
+```
+
+`.env` files are gitignored. To use a different API URL or configure the expense tracker, set `VITE_API_URL` before starting Vite:
 
 ```powershell
 $env:VITE_API_URL="http://localhost:8000"
@@ -77,11 +93,20 @@ npm run dev
 ## Build the frontend
 
 ```powershell
-cd frontend
+cd frontend\expense-tracker
+npm install
 npm run build
 ```
 
-The production build is written to `frontend/dist`.
+The expense tracker build is written to `frontend/expense-tracker/dist`. Build the habit tracker separately:
+
+```powershell
+cd frontend\daily-habit-tracker
+npm install
+npm run build
+```
+
+The habit tracker build is written to `frontend/daily-habit-tracker/dist`.
 
 ## API configuration
 
@@ -91,6 +116,8 @@ The production build is written to `frontend/dist`.
 | `DATABASE_URL` | No | SQLAlchemy database URL; defaults to local SQLite |
 | `ORIGINS` | No | Comma-separated CORS origins; defaults to `http://localhost:5173` |
 | `VITE_API_URL` | Frontend | API base URL without a trailing slash |
+
+The expense tracker is the default frontend deployment and uses the shared backend namespace `/api/monthly-expense-tracker/`. `GET /data?year=YYYY` returns only that year's entries (the current year by default); exports filter entries in the database before building the workbook. Date indexes keep year/month lookups efficient.
 
 ## Deploy
 
@@ -110,18 +137,33 @@ Create a private GitHub repository containing this project, then add a Render We
   - `APP_KEY=<a long, unique password>`
   - `ORIGINS=<your Netlify site URL>`
 
-Use the Render service URL as `VITE_API_URL`. Do not include a trailing slash.
+Use the Render service URL as `VITE_API_URL` in each frontend's deployment settings. Do not include a trailing slash. Both apps use the same `APP_KEY` and shared backend deployment.
 
 ### 3. Frontend: Netlify
 
-Import the same repository into Netlify. The included `netlify.toml` configures the frontend build:
+Import the same repository into Netlify. The included root `netlify.toml` configures the expense tracker:
 
-- **Base directory:** `frontend`
+- **Base directory:** `frontend/expense-tracker`
 - **Build command:** `npm run build`
 - **Publish directory:** `dist`
 
-Set `VITE_API_URL` to the Render service URL, then deploy.
+Create a second Netlify site from the same repository for the habit tracker. Set its base directory and configuration file to `frontend/daily-habit-tracker` and `frontend/daily-habit-tracker/netlify.toml`; its build command is `npm run build` and publish directory is `dist`.
 
-After the Netlify site is deployed, set `ORIGINS` on Render to the Netlify site URL with no trailing slash. Redeploy or restart the API if required.
+Set `VITE_API_URL` to the Render service URL on both sites, then deploy.
 
-When `VITE_API_URL` changes, redeploy the Netlify frontend so the new API URL is included in the production build.
+After both Netlify sites are deployed, set `ORIGINS` on Render to their comma-separated site URLs with no trailing slash. Redeploy or restart the API if required.
+
+When `VITE_API_URL` changes, redeploy the corresponding Netlify frontend so the new API URL is included in its production build.
+
+## Daily habit tracker
+
+The habit tracker supports month navigation, user-managed habit columns, daily checkboxes, memorable moments, and a productivity graph showing daily check-ins and completion rates. Habits and check-ins are stored in the shared database.
+
+Its API is grouped under `/api/daily-habit-tracker/`:
+
+- `GET /month/{YYYY-MM}` loads habits, memorable moments, and check-ins for a calendar month.
+- `POST /habits`, `PUT /habits/{id}`, and `DELETE /habits/{id}` add, rename, and archive habits.
+- `PUT /completion` sets or clears a daily habit checkbox.
+- `PUT /moment` saves a day's memorable moment.
+
+All routes use the same `x-key` password authentication as the expense tracker.
